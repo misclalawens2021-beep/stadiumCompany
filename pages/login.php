@@ -37,7 +37,7 @@ require __DIR__ . '/../includes/header.php';
 <div class="login-wrapper">
     <div class="login-card">
         <div class="login-brand">
-            <span class="brand-logo big">StadiumCompany</span>
+            <span class="brand-logo big">SC</span>
             <h2><?= APP_NAME ?></h2><p><?= APP_SLOGAN ?></p>
         </div>
 
