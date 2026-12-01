@@ -1,5 +1,5 @@
 <?php 
-/** Ventes de billets. Admin + Agent peuvent enregistrer; seul l'admin suprimme. */
+/** Ventes de billets. Admin + Agent peuvent enregistrer; seul l'admin supprime. */
 require_login();
 $pdo = db();
 $action = $_GET['action'] ?? 'list';
@@ -10,6 +10,7 @@ if($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $quantite = max(1, (int)($_POST['quantite'] ?? 1));
     $prix = (float)str_replace(',', '.', $_POST['prix_unitaire'] ?? '0');
     $paiement = $_POST['mode_paiement'] ?? 'CB';
+    if(!in_array($paiement, ['CB', 'Espèces', 'Chèque'], true)) $paiement = 'CB';
 
     $erreurs = [];
     if($evenementId <= 0) $erreurs[] = 'Choisissez un évenement.';
@@ -21,9 +22,9 @@ if($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } 
 
     $total = $quantite * $prix;
-    $stmt = $pdo->prepare('INSERT INTO vente(evenement_id, client_id, utilisateur_id, prix_unitaire, montant_total, mode_paiement, date_vente) VALUES (?,?,?,?,?,?,?,?)');
+    $stmt = $pdo->prepare('INSERT INTO vente(evenement_id, client_id, utilisateur_id, quantite, prix_unitaire, montant_total, mode_paiement, date_vente) VALUES (?,?,?,?,?,?,?,?)');
     $stmt->execute([$evenementId, $clientId, current_user()['id'], $quantite, $prix, $total, $paiement, date('Y-m-d H:i:s')]);
-    set_flash('success', 'Vente enregistrée : ' . $quantite . 'billet(s) pour '. euros($total) . '.');
+    set_flash('success', 'Vente enregistrée : ' . $quantite . ' billet(s) pour '. euros($total) . '.');
     redirect('ventes');
 }
 
@@ -37,8 +38,8 @@ if($action === 'delete') {
 }
 
 if($action === 'form') {
-    $evenements = $pdo->query("SELECT id, nom, prix_place FROM evenement WHERE statut !='termine' AND statut!='annule' ORDER BY date_evenement")->fetchAll();
-    $clients    = $pdo->query('SELECT id, nomn prenom, FROM client ORDER BY nom, prenom')->fetchAll();
+    $evenements = $pdo->query("SELECT id, nom, prix_place FROM evenement WHERE statut != 'termine' AND statut != 'annule' ORDER BY date_evenement")->fetchAll();
+    $clients    = $pdo->query('SELECT id, nom, prenom FROM client ORDER BY nom, prenom')->fetchAll();
     $pageTitle = 'Nouvelle vente';
     $active = 'ventes';
     require __DIR__ . '/../includes/header.php';
@@ -47,7 +48,7 @@ if($action === 'form') {
 
     <a href="<?= url('ventes') ?>" class="link-back">&larr; Retour à la liste</a>
     <section class="card">
-        <?php if(!$evenements || $clients): ?>
+        <?php if(!$evenements || !$clients): ?>
             <p class="muted">Il faut au moins un evenement disponible et un client.</p>
             <?php else: ?>
                 <form action="<?= url('ventes', ['action' => 'save']) ?>" class="form" id="vente-form" method="post">
@@ -84,8 +85,8 @@ if($action === 'form') {
                             <label>Mode de paiement</label>
                             <select name="mode_paiement">
                                 <option value="CB">Carte bancaire</option>
-                                <option value="Especes">Espèces</option>
-                                <option value="Cheque">Chèque</option>
+                                <option value="Espèces">Espèces</option>
+                                <option value="Chèque">Chèque</option>
                             </select>
                         </div>
                     </div>
@@ -111,16 +112,16 @@ JOIN utilisateur u ON u.id = v.utilisateur_id";
 $params = [];
 
 if($filtre > 0) {
-    $sql .= 'WHERE v.evenement_id = ?';
+    $sql .= ' WHERE v.evenement_id = ?';
     $params[] = $filtre;
 }
 
-$sql .= 'ORDER BY v.date_vente DESC';
+$sql .= ' ORDER BY v.date_vente DESC';
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $ventes = $stmt->fetchAll();
 $evenementsFiltre = $pdo->query('SELECT id, nom FROM evenement ORDER BY nom')->fetchAll();
-$totalAffiche = array_sum(array_map(fn($v) => (float)$v['montan_total'], $ventes));
+$totalAffiche = array_sum(array_map(fn($v) => (float)$v['montant_total'], $ventes));
 
 $pageTitle = 'Ventes de billets';
 $active = 'ventes';
@@ -134,7 +135,7 @@ require __DIR__ . '/../includes/header.php';
             <select name="evenement_id" onchange="this.form.submit()">
                 <option value="0">Tous les evenements</option>
                 <?php foreach($evenementsFiltre as $ev): ?>
-                    <option value="<?= $ev['id'] ?>"<?= $filtre === (int)$ev['id'] ? 'selected' : '' ?>><?= e($ev['nom']) ?></option>
+                    <option value="<?= $ev['id'] ?>" <?= $filtre === (int)$ev['id'] ? 'selected' : '' ?>><?= e($ev['nom']) ?></option>
                     <?php endforeach; ?>
             </select>
         </form>
@@ -162,7 +163,7 @@ require __DIR__ . '/../includes/header.php';
             <tbody>
                 <?php if(!$ventes): ?>
                     <tr>
-                        <td colspan="9" class="muted center">Aucune vente.</td>
+                        <td colspan="<?= is_admin() ? 9 : 8 ?>" class="muted center">Aucune vente.</td>
                     </tr>
                     <?php else: foreach($ventes as $v): ?>
                         <tr>
@@ -194,4 +195,4 @@ require __DIR__ . '/../includes/header.php';
         </table>
     </section>
 
-<?php require __DIR__ . '/../includes/footer.php';
+<?php require __DIR__ . '/../includes/footer.php'; ?>
