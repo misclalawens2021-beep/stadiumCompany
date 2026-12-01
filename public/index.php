@@ -1,16 +1,9 @@
-<?php 
-
-echo "<h1>StadiumCompany - ça fonctionne !</h1>";
-echo "<p>PHP version : " . phpversion() . "</p>";
-
+<?php
+/** Contrôleur frontal : point d'entrée unique.
+ * Pages autorisées : nom => fichier
+ */
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
-$nb = db()->query('SELECT COUNT(*) FROM evenement')->fetchColumn();
-echo "Base OK - nombre d'évenements : $nb";
-
-/** Controleur frontal : point d'entrée unique. 
- * Pages autorisées : nom => fichier
-*/
 
 $routes = [
     'login'         => 'login.php',
@@ -28,4 +21,4 @@ if (!isset($routes[$page])) { // page inconnue : 404
     set_flash('error', 'Page introuvable.');
 }
 
-require __DIR__ .'/../pages/' . $routes[$page];
+require __DIR__ . '/../pages/' . $routes[$page];

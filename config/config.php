@@ -10,7 +10,7 @@ ini_set('display_errors', '1');
 
 // Nom de l'application 
 define('APP_NAME', 'StadiumCompany');
-define('APP_SLOGAN', 'Gestion de la billeterie du stade');
+define('APP_SLOGAN', 'Gestion de la billetterie du stade');
 
 /** --- Choix de la base de données --- 
  * 'sqlite' : rien à installer (recommande). 'mysql' : avec xampp. 

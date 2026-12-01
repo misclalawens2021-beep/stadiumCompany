@@ -39,7 +39,7 @@ function require_login(): void{
     }
 }
 
-function required_admin(): void{
+function require_admin(): void{
     require_login();
     if(!is_admin()){
         set_flash('error', "Accès refusé : action reservée aux administrateurs.");
