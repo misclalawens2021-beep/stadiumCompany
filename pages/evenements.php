@@ -17,20 +17,22 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $prix       = (float)str_replace(',', '.', $_POST['prix_place'] ?? '0');
     $statut     = $_POST['statut'] ?? 'a_venir';
 
-    $erreur = [];
-    if($nom === '') $erreurs[] = 'Le nom est obligatoire.';
-    if($date === '') $erreurs[] = 'La date est obligatoire.';
-    if($lieu === '') $erreurs[] = 'Le lieu est obligatoire.';
-    if($prix < 0) $erreurs[] = 'Le prix doit être positif.';
-    if($erreurs) {
+    $erreurs = [];
+    if (!in_array($type, ['match', 'concert', 'salon'], true)) $type = 'match';
+    if (!in_array($statut, ['a_venir', 'en_cours', 'termine', 'annule'], true)) $statut = 'a_venir';
+    if ($nom === '') $erreurs[] = 'Le nom est obligatoire.';
+    if ($date === '') $erreurs[] = 'La date est obligatoire.';
+    if ($lieu === '') $erreurs[] = 'Le lieu est obligatoire.';
+    if ($prix < 0) $erreurs[] = 'Le prix doit être positif.';
+    if ($erreurs) {
         set_flash('error', implode(' ', $erreurs));
         redirect('evenements');
     }
 
     $date = str_replace('T', ' ', $date); // datetime-local renvoie "...T..."
 
-    if($id > 0) {
-        $stmt = $pdo->prepare('UPDATE evenement SET nom=?, type=?, date_evenement=?, lieu=?, capacite=?,prix_place=?, statut=? WHERE id=?');
+    if ($id > 0) {
+        $stmt = $pdo->prepare('UPDATE evenement SET nom=?, type=?, date_evenement=?, lieu=?, capacite=?, prix_place=?, statut=? WHERE id=?');
         $stmt->execute([$nom, $type, $date, $lieu, $capacite, $prix, $statut, $id]);
         set_flash('success', 'Evenement modifié.');
     } else {
@@ -42,13 +44,13 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 /** --- Suppression --- */
-if($action === 'delete') {
+if ($action === 'delete') {
     require_admin();
     $id = (int)($_GET['id'] ?? 0);
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM vente WHERE evenement_id = ?');
 
     $stmt->execute([$id]);
-    if((int) $stmt->fetchColumn() > 0) {
+    if ((int) $stmt->fetchColumn() > 0) {
         set_flash('error', 'Impossible : des ventes sont liées à cet evenement.');
     } else {
         $pdo->prepare('DELETE FROM evenement WHERE id=?')->execute([$id]);
@@ -57,9 +59,8 @@ if($action === 'delete') {
     redirect('evenements');
 }
 
-// --- Formulaire (création ou édition)
-
-if($action === 'form') {
+/** --- Formulaire (création ou édition) --- */
+if ($action === 'form') {
     require_admin();
     $evenement = [
         'id' => 0,
@@ -76,16 +77,14 @@ if($action === 'form') {
     if ($id > 0) {
         $stmt = $pdo->prepare('SELECT * FROM evenement WHERE id = ?');
         $stmt->execute([$id]);
-        if($found = $stmt->fetch()) {
+        if ($found = $stmt->fetch()) {
             $evenement = $found;
-        }        
-    } 
-}
+        }
+    }
 
-$pageTitle = $evenement['id'] ? 'Modifier un évenement' : 'Nouvel évenement';
-        $active = 'evenements';
-        require __DIR__ . '/../includes/header.php';
-
+    $pageTitle = $evenement['id'] ? 'Modifier un évenement' : 'Nouvel évenement';
+    $active = 'evenements';
+    require __DIR__ . '/../includes/header.php';
 ?>
 
 <a href="<?= url('evenements') ?>" class="link-back">&larr; Retour à la liste</a>
@@ -100,13 +99,13 @@ $pageTitle = $evenement['id'] ? 'Modifier un évenement' : 'Nouvel évenement';
             <div class="form-row">
                 <label>Type</label>
                 <select name="type">
-                    <?php foreach(['match', 'concert', 'salon'] as $t): ?>
-                        <option value="<?= $t ?>"<?= $evenement['type'] === $t?'selected': '' ?>><?= libelle_type($t) ?></option>
-                        <?php endforeach; ?>
+                    <?php foreach (['match', 'concert', 'salon'] as $t): ?>
+                        <option value="<?= $t ?>" <?= $evenement['type'] === $t ? 'selected' : '' ?>><?= libelle_type($t) ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
             <div class="form-row">
-                <label>Date & heure</label>
+                <label>Date &amp; heure</label>
                 <input type="datetime-local" name="date_evenement" value="<?= e(str_replace(' ', 'T', $evenement['date_evenement'])) ?>" required>
             </div>
         </div>
@@ -123,11 +122,14 @@ $pageTitle = $evenement['id'] ? 'Modifier un évenement' : 'Nouvel évenement';
                 <label>Prix de la place (€)</label>
                 <input type="number" step="0.01" min="0" name="prix_place" value="<?= e($evenement['prix_place']) ?>">
             </div>
-            <select class="statut">
-                <?php foreach(['a_venir', 'en_cours', 'termine', 'annule'] as $s): ?>
-                    <option value="<?= $s ?>"<?= $evenement['statut']===$s?'selected':'' ?>><?= libelle_statut($s) ?></option>
+            <div class="form-row">
+                <label>Statut</label>
+                <select name="statut">
+                    <?php foreach (['a_venir', 'en_cours', 'termine', 'annule'] as $s): ?>
+                        <option value="<?= $s ?>" <?= $evenement['statut'] === $s ? 'selected' : '' ?>><?= libelle_statut($s) ?></option>
                     <?php endforeach; ?>
-            </select>
+                </select>
+            </div>
         </div>
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">Enregistrer</button>
@@ -136,7 +138,10 @@ $pageTitle = $evenement['id'] ? 'Modifier un évenement' : 'Nouvel évenement';
     </form>
 </section>
 
-<?php require __DIR__ . '/../includes/footer.php'; return;
+<?php
+    require __DIR__ . '/../includes/footer.php';
+    return;
+}
 
 /** --- Liste (action par défaut) --- */
 $evenements = $pdo->query('SELECT * FROM evenement ORDER BY date_evenement DESC')->fetchAll();
@@ -145,9 +150,9 @@ require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="toolbar">
-    <p class="muted"><?= count($evenement) ?> evenement(s)</p>
-    <?php if(is_admin()): ?><a href="<?= url('evenements', ['action' => 'form']) ?>" class="btn btn-primary">+ Nouvel evenement</a>
-        <?php endif; ?>
+    <p class="muted"><?= count($evenements) ?> evenement(s)</p>
+    <?php if (is_admin()): ?><a href="<?= url('evenements', ['action' => 'form']) ?>" class="btn btn-primary">+ Nouvel evenement</a>
+    <?php endif; ?>
 </div>
 
 <section class="card">
@@ -161,31 +166,30 @@ require __DIR__ . '/../includes/header.php';
                 <th class="right">Capacite</th>
                 <th class="right">Prix</th>
                 <th>Statut</th>
-
-                <?php if(is_admin()): ?>
+                <?php if (is_admin()): ?>
                     <th class="right">Actions</th>
-                    <?php endif; ?>
+                <?php endif; ?>
             </tr>
         </thead>
         <tbody>
-            <?php if(!$evenements): ?><tr><td colspan="8" class="muted center">Aucun evenement.</td></tr>
-                <?php else: foreach($evenements as $ev): ?>
-                    <tr>
-                        <td><strong><?= e($ev['nom']) ?></strong></td>
-                        <td><?= libelle_type($ev['type']) ?></td>
-                        <td><?= date_fr($ev['date_evenement']) ?></td>
-                        <td><?= e($ev['lieu']) ?></td>
-                        <td class="right"><?= number_format((int) $ev['capacite'], 0, ',', ' ') ?></td>
-                        <td class="right"><?= euros($ev['prix_place']) ?></td>
-                        <td><span class="badge badge-<?= e($ev['statut']) ?>"><?= libelle_statut($ev['statut']) ?></span></td>
-                        <?php if(is_admin()): ?>
-                            <td class="right nowrap">
-                                <a href="<?= url('evenements', ['action' => 'form', 'id' => $ev['id']]) ?>" class="btn btn-sm">Modifier</a>
-                                <a href="<?= url('evenements', ['action' => 'delete', 'id' => $ev['id']]) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer cet évenement ?">Supprimer</a>
-                            </td>
-                            <?php endif; ?>
-                    </tr>
-                    <?php endforeach; endif; ?>
+            <?php if (!$evenements): ?><tr><td colspan="<?= is_admin() ? 8 : 7 ?>" class="muted center">Aucun evenement.</td></tr>
+            <?php else: foreach ($evenements as $ev): ?>
+                <tr>
+                    <td><strong><?= e($ev['nom']) ?></strong></td>
+                    <td><?= libelle_type($ev['type']) ?></td>
+                    <td><?= date_fr($ev['date_evenement']) ?></td>
+                    <td><?= e($ev['lieu']) ?></td>
+                    <td class="right"><?= number_format((int) $ev['capacite'], 0, ',', ' ') ?></td>
+                    <td class="right"><?= euros($ev['prix_place']) ?></td>
+                    <td><span class="badge badge-<?= e($ev['statut']) ?>"><?= libelle_statut($ev['statut']) ?></span></td>
+                    <?php if (is_admin()): ?>
+                        <td class="right nowrap">
+                            <a href="<?= url('evenements', ['action' => 'form', 'id' => $ev['id']]) ?>" class="btn btn-sm">Modifier</a>
+                            <a href="<?= url('evenements', ['action' => 'delete', 'id' => $ev['id']]) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer cet évenement ?">Supprimer</a>
+                        </td>
+                    <?php endif; ?>
+                </tr>
+            <?php endforeach; endif; ?>
         </tbody>
     </table>
 </section>
