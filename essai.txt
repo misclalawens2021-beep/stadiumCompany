@@ -1,0 +1,17 @@
+1/ CONNEXION AVEC LE BON MOT DE PASSE (pour accéder au tableau de bord) =>
+    -   essai réalisé
+
+2/ CONNEXION AVEC LE MAUVAIS MOT DE PASSE (qui affiche "Email ou mot de passe incorrect") =>
+    -   essai réalisé
+
+3/ AGENT OUVRANT LE FORMULAIRE D'EVENEMENT =>
+    -   essai réalisé
+
+4/ ADMIN CREE UN EVENEMENT =>
+    -   essai réalisé
+
+5/ VENTE DE 3 BILLETS DE 59 € =>
+    -   essai réalisé
+
+6/ SUPPRESSION D'UN ELEMENT LIE A DES VENTES =>
+    -   essai réalisé 

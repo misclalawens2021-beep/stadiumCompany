@@ -15,7 +15,7 @@ $active = $active ?? '';
     <div class="layout">
         <aside class="sidebar">
             <div class="brand">
-                <span class="brand-logo">StadiumCompany</span>
+                <span class="brand-logo">SC</span>
                 <div><strong><?= APP_NAME ?></strong><small><?= APP_SLOGAN ?></small></div>
             </div>
             <nav class="menu">
