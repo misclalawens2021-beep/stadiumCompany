@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', function(){
     // Calcul du total sur le formulaire de vente
 
     var selectEvenement = document.getElementById('select-evenement');
-    var inputPrix = document.getElementById('input-prix');
+    var inputPrix = document.getElementById('input_prix');
     var inputQuantite = document.getElementById('input-quantite');
     var totalPreview = document.getElementById('total-preview');
 
@@ -25,7 +25,14 @@ document.addEventListener('DOMContentLoaded', function(){
         selectEvenement.addEventListener('change', function() {
             var opt = selectEvenement.options[selectEvenement.selectedIndex];
             var prix = opt.getAttribute('data-prix');
+            var places = opt.getAttribute('data-places');
             if(prix !== null) inputPrix.value = parseFloat(prix).toFixed(2);
+            if(places !== null) {
+                inputQuantite.max = places;
+                if(parseInt(inputQuantite.value, 10) > parseInt(places, 10)) inputQuantite.value = places;
+            } else {
+                inputQuantite.max = 0;
+            }
             majTotal(); 
         });
     }

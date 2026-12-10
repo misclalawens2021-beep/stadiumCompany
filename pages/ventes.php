@@ -4,10 +4,40 @@ require_login();
 $pdo = db();
 $action = $_GET['action'] ?? 'list';
 
+if ($action === 'pdf') {
+    $id = (int)($_GET['id'] ?? 0);
+    $stmt = $pdo->prepare("
+        SELECT v.*, e.nom AS evenement, e.date_evenement, e.lieu,
+               c.nom AS client_nom, c.prenom AS client_prenom
+        FROM vente v
+        JOIN evenement e ON e.id = v.evenement_id
+        JOIN client c ON c.id = v.client_id
+        WHERE v.id = ?
+    ");
+    $stmt->execute([$id]);
+    $vente = $stmt->fetch();
+    if (!$vente) {
+        http_response_code(404);
+        exit('Vente introuvable.');
+    }
+    envoyer_pdf('billet-' . $id . '.pdf', [
+        'StadiumCompany - Billet / reçu',
+        'Vente n° ' . $id . ' du ' . date_fr($vente['date_vente']),
+        'Client : ' . $vente['client_prenom'] . ' ' . $vente['client_nom'],
+        'Evenement : ' . $vente['evenement'],
+        'Date : ' . date_fr($vente['date_evenement']),
+        'Lieu : ' . $vente['lieu'],
+        'Quantite : ' . (int)$vente['quantite'],
+        'Prix unitaire : ' . euros($vente['prix_unitaire']),
+        'Total paye : ' . euros($vente['montant_total']),
+        'Mode de paiement : ' . $vente['mode_paiement'],
+    ]);
+}
+
 if($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $evenementId    = (int)($_POST['evenement_id'] ?? 0);
     $clientId = (int)($_POST['client_id'] ?? 0);
-    $quantite = max(1, (int)($_POST['quantite'] ?? 1));
+    $quantite = filter_var($_POST['quantite'] ?? null, FILTER_VALIDATE_INT);
     $prix = (float)str_replace(',', '.', $_POST['prix_unitaire'] ?? '0');
     $paiement = $_POST['mode_paiement'] ?? 'CB';
     if(!in_array($paiement, ['CB', 'Espèces', 'Chèque'], true)) $paiement = 'CB';
@@ -15,15 +45,43 @@ if($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $erreurs = [];
     if($evenementId <= 0) $erreurs[] = 'Choisissez un évenement.';
     if($clientId <= 0) $erreurs[] = 'Choisissez un client.';
+    if($quantite === false || $quantite < 1) $erreurs[] = 'La quantité doit être supérieure à zéro.';
     if($prix < 0) $erreurs[] = 'Le prix doit être positif.';
     if($erreurs) {
         set_flash('error', implode(' ', $erreurs));
         redirect('ventes');
     } 
 
-    $total = $quantite * $prix;
-    $stmt = $pdo->prepare('INSERT INTO vente(evenement_id, client_id, utilisateur_id, quantite, prix_unitaire, montant_total, mode_paiement, date_vente) VALUES (?,?,?,?,?,?,?,?)');
-    $stmt->execute([$evenementId, $clientId, current_user()['id'], $quantite, $prix, $total, $paiement, date('Y-m-d H:i:s')]);
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("
+            SELECT e.capacite, e.statut,
+                   COALESCE((SELECT SUM(v.quantite) FROM vente v WHERE v.evenement_id = e.id), 0) AS places_vendues
+            FROM evenement e
+            WHERE e.id = ?
+        ");
+        $stmt->execute([$evenementId]);
+        $evenement = $stmt->fetch();
+        if (!$evenement || in_array($evenement['statut'], ['termine', 'annule'], true)) {
+            $pdo->rollBack();
+            set_flash('error', 'Cet evenement n’est pas disponible à la vente.');
+            redirect('ventes');
+        }
+        $placesRestantes = max(0, (int)$evenement['capacite'] - (int)$evenement['places_vendues']);
+        if ($quantite > $placesRestantes) {
+            $pdo->rollBack();
+            set_flash('error', 'Places insuffisantes : il en reste ' . $placesRestantes . '.');
+            redirect('ventes');
+        }
+
+        $total = $quantite * $prix;
+        $stmt = $pdo->prepare('INSERT INTO vente(evenement_id, client_id, utilisateur_id, quantite, prix_unitaire, montant_total, mode_paiement, date_vente) VALUES (?,?,?,?,?,?,?,?)');
+        $stmt->execute([$evenementId, $clientId, current_user()['id'], $quantite, $prix, $total, $paiement, date('Y-m-d H:i:s')]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
     set_flash('success', 'Vente enregistrée : ' . $quantite . ' billet(s) pour '. euros($total) . '.');
     redirect('ventes');
 }
@@ -38,7 +96,14 @@ if($action === 'delete') {
 }
 
 if($action === 'form') {
-    $evenements = $pdo->query("SELECT id, nom, prix_place FROM evenement WHERE statut != 'termine' AND statut != 'annule' ORDER BY date_evenement")->fetchAll();
+    $evenements = $pdo->query("
+        SELECT e.id, e.nom, e.prix_place,
+               e.capacite - COALESCE((SELECT SUM(v.quantite) FROM vente v WHERE v.evenement_id = e.id), 0) AS places_restantes
+        FROM evenement e
+        WHERE e.statut NOT IN ('termine', 'annule')
+          AND e.capacite - COALESCE((SELECT SUM(v.quantite) FROM vente v WHERE v.evenement_id = e.id), 0) > 0
+        ORDER BY e.date_evenement
+    ")->fetchAll();
     $clients    = $pdo->query('SELECT id, nom, prenom FROM client ORDER BY nom, prenom')->fetchAll();
     $pageTitle = 'Nouvelle vente';
     $active = 'ventes';
@@ -58,7 +123,7 @@ if($action === 'form') {
                             <select name="evenement_id" id="select-evenement" required>
                                 <option value="">-- Choisir --</option>
                                 <?php foreach($evenements as $ev): ?>
-                                    <option value="<?= $ev['id'] ?>" data-prix="<?= e($ev['prix_place']) ?>"><?= e($ev['nom']) ?></option>
+                                    <option value="<?= $ev['id'] ?>" data-prix="<?= e($ev['prix_place']) ?>" data-places="<?= (int)$ev['places_restantes'] ?>"><?= e($ev['nom']) ?> — <?= (int)$ev['places_restantes'] ?> place(s) restante(s)</option>
                                     <?php endforeach; ?>
                             </select>
                         </div>
@@ -75,7 +140,7 @@ if($action === 'form') {
                     <div class="form-grid">
                         <div class="form-row">
                             <label>Quantite</label>
-                            <input type="number" name="quantite" id="input-quantite" min="1" value="1" required>
+                            <input type="number" name="quantite" id="input-quantite" min="1" max="0" value="1" required>
                         </div>
                         <div class="form-row">
                             <label>Prix unitaire (€)</label>
@@ -154,6 +219,7 @@ require __DIR__ . '/../includes/header.php';
                     <th class="right">Total</th>
                     <th>Paiement</th>
                     <th>Agent</th>
+                    <th>Billet</th>
                     <?php if(is_admin()): ?>
                         <th class="right">Actions</th>
                         <?php endif; ?>
@@ -163,7 +229,7 @@ require __DIR__ . '/../includes/header.php';
             <tbody>
                 <?php if(!$ventes): ?>
                     <tr>
-                        <td colspan="<?= is_admin() ? 9 : 8 ?>" class="muted center">Aucune vente.</td>
+                        <td colspan="<?= is_admin() ? 10 : 9 ?>" class="muted center">Aucune vente.</td>
                     </tr>
                     <?php else: foreach($ventes as $v): ?>
                         <tr>
@@ -175,6 +241,7 @@ require __DIR__ . '/../includes/header.php';
                             <td class="right"><strong><?= euros($v['montant_total']) ?></strong></td>
                             <td><?= e($v['mode_paiement']) ?></td>
                             <td><?= e($v['agent']) ?></td>
+                            <td><a href="<?= url('ventes', ['action' => 'pdf', 'id' => $v['id']]) ?>" class="btn btn-sm">Billet PDF</a></td>
                             <?php if(is_admin()): ?>
                                 <td class="right nowrap"><a href="<?= url('ventes', ['action' => 'delete', 'id' => $v['id']]) ?>" class="btn btn-sm btn-danger" data-confirm="Supprimer cette vente ?">Supprimer</a></td>
                                 <?php endif; ?>
@@ -188,7 +255,7 @@ require __DIR__ . '/../includes/header.php';
                             <strong>Total affiche</strong>
                         </td>
                         <td class="right"><strong><?= euros($totalAffiche) ?></strong></td>
-                        <td colspan="<?= is_admin() ? 3 : 2 ?>"></td>
+                        <td colspan="<?= is_admin() ? 4 : 3 ?>"></td>
                     </tr>
                 </tfoot>
                 <?php endif; ?>

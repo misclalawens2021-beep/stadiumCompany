@@ -23,6 +23,7 @@ $active = $active ?? '';
                 <a href="<?= url('evenements') ?>" class="<?= $active === 'evenements' ? 'active' : '' ?>">Evenements</a>
                 <a href="<?= url('clients') ?>" class="<?= $active === 'clients' ? 'active' : '' ?>">Clients</a>
                 <a href="<?= url('ventes') ?>" class="<?= $active === 'ventes' ? 'active' : '' ?>">Ventes de billets</a>
+                <a href="<?= url('boutique') ?>" class="<?= $active === 'boutique' ? 'active' : '' ?>">Boutique</a>
             </nav>
             <div class="sidebar-footer">
                 <div class="user-card">

@@ -12,6 +12,7 @@ $routes = [
     'evenements'    => 'evenements.php',
     'clients'       => 'clients.php',
     'ventes'        => 'ventes.php',
+    'boutique'      => 'boutique.php',
 ];
 
 $page = $_GET['page'] ?? (is_logged_in() ? 'dashboard' : 'login');

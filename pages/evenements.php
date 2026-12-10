@@ -16,6 +16,12 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $capacite   = (int)($_POST['capacite'] ?? 0);
     $prix       = (float)str_replace(',', '.', $_POST['prix_place'] ?? '0');
     $statut     = $_POST['statut'] ?? 'a_venir';
+    $capaciteVendue = 0;
+    if ($id > 0) {
+        $stmt = $pdo->prepare('SELECT COALESCE(SUM(quantite), 0) FROM vente WHERE evenement_id = ?');
+        $stmt->execute([$id]);
+        $capaciteVendue = (int)$stmt->fetchColumn();
+    }
 
     $erreurs = [];
     if (!in_array($type, ['match', 'concert', 'salon'], true)) $type = 'match';
@@ -23,6 +29,8 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($nom === '') $erreurs[] = 'Le nom est obligatoire.';
     if ($date === '') $erreurs[] = 'La date est obligatoire.';
     if ($lieu === '') $erreurs[] = 'Le lieu est obligatoire.';
+    if ($capacite < $capaciteVendue) $erreurs[] = 'La capacité ne peut pas être inférieure au nombre de places déjà vendues.';
+    if ($capacite < 0) $erreurs[] = 'La capacité doit être positive.';
     if ($prix < 0) $erreurs[] = 'Le prix doit être positif.';
     if ($erreurs) {
         set_flash('error', implode(' ', $erreurs));
@@ -144,7 +152,16 @@ if ($action === 'form') {
 }
 
 /** --- Liste (action par défaut) --- */
-$evenements = $pdo->query('SELECT * FROM evenement ORDER BY date_evenement DESC')->fetchAll();
+$evenements = $pdo->query("
+    SELECT e.*,
+           CASE
+               WHEN e.capacite - COALESCE((SELECT SUM(v.quantite) FROM vente v WHERE v.evenement_id = e.id), 0) > 0
+               THEN e.capacite - COALESCE((SELECT SUM(v.quantite) FROM vente v WHERE v.evenement_id = e.id), 0)
+               ELSE 0
+           END AS places_restantes
+    FROM evenement e
+    ORDER BY e.date_evenement DESC
+")->fetchAll();
 $pageTitle = 'Evenements'; $active = 'evenements';
 require __DIR__ . '/../includes/header.php';
 ?>
@@ -164,6 +181,7 @@ require __DIR__ . '/../includes/header.php';
                 <th>Date</th>
                 <th>Lieu</th>
                 <th class="right">Capacite</th>
+                <th class="right">Places restantes</th>
                 <th class="right">Prix</th>
                 <th>Statut</th>
                 <?php if (is_admin()): ?>
@@ -172,7 +190,7 @@ require __DIR__ . '/../includes/header.php';
             </tr>
         </thead>
         <tbody>
-            <?php if (!$evenements): ?><tr><td colspan="<?= is_admin() ? 8 : 7 ?>" class="muted center">Aucun evenement.</td></tr>
+            <?php if (!$evenements): ?><tr><td colspan="<?= is_admin() ? 9 : 8 ?>" class="muted center">Aucun evenement.</td></tr>
             <?php else: foreach ($evenements as $ev): ?>
                 <tr>
                     <td><strong><?= e($ev['nom']) ?></strong></td>
@@ -180,6 +198,7 @@ require __DIR__ . '/../includes/header.php';
                     <td><?= date_fr($ev['date_evenement']) ?></td>
                     <td><?= e($ev['lieu']) ?></td>
                     <td class="right"><?= number_format((int) $ev['capacite'], 0, ',', ' ') ?></td>
+                    <td class="right"><strong><?= number_format((int)$ev['places_restantes'], 0, ',', ' ') ?></strong></td>
                     <td class="right"><?= euros($ev['prix_place']) ?></td>
                     <td><span class="badge badge-<?= e($ev['statut']) ?>"><?= libelle_statut($ev['statut']) ?></span></td>
                     <?php if (is_admin()): ?>

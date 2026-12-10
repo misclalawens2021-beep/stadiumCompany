@@ -41,10 +41,68 @@ function db(): PDO {
                 }
             }
         }
+        ensure_shop_schema($pdo);
     } catch (PDOException $e) {
         die('Erreur de connexion : ' . $e->getMessage());
     }
     return $pdo;
+}
+
+/** Crée les tables de la boutique pour les bases neuves et existantes. */
+function ensure_shop_schema(PDO $pdo): void {
+    if (DB_DRIVER === 'mysql') {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS boutique_produit (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                nom VARCHAR(150) NOT NULL,
+                description TEXT NOT NULL,
+                prix DECIMAL(8,2) NOT NULL DEFAULT 0,
+                stock INT UNSIGNED NOT NULL DEFAULT 0,
+                actif TINYINT(1) NOT NULL DEFAULT 1
+            ) ENGINE=InnoDB
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS boutique_vente (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                produit_id INT UNSIGNED NOT NULL,
+                client_id INT UNSIGNED NOT NULL,
+                utilisateur_id INT UNSIGNED NOT NULL,
+                quantite INT UNSIGNED NOT NULL,
+                prix_unitaire DECIMAL(8,2) NOT NULL,
+                montant_total DECIMAL(10,2) NOT NULL,
+                mode_paiement VARCHAR(20) NOT NULL,
+                date_vente DATETIME NOT NULL
+            ) ENGINE=InnoDB
+        ");
+        return;
+    }
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS boutique_produit (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            nom         TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            prix        REAL NOT NULL DEFAULT 0,
+            stock       INTEGER NOT NULL DEFAULT 0,
+            actif       INTEGER NOT NULL DEFAULT 1
+        )
+    ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS boutique_vente (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            produit_id     INTEGER NOT NULL,
+            client_id      INTEGER NOT NULL,
+            utilisateur_id INTEGER NOT NULL,
+            quantite       INTEGER NOT NULL,
+            prix_unitaire  REAL NOT NULL,
+            montant_total  REAL NOT NULL,
+            mode_paiement  TEXT NOT NULL,
+            date_vente     TEXT NOT NULL,
+            FOREIGN KEY (produit_id) REFERENCES boutique_produit(id),
+            FOREIGN KEY (client_id) REFERENCES client(id),
+            FOREIGN KEY (utilisateur_id) REFERENCES utilisateur(id)
+        )
+    ");
 }
 
 /** Crée les tables et insère les données de démonstration (SQLite). */
@@ -95,7 +153,6 @@ function init_database(PDO $pdo): void {
             FOREIGN KEY (utilisateur_id) REFERENCES utilisateur(id)
         );
     ");
-
     // Utilisateurs (mots de passe hachés)
     $u = $pdo->prepare('INSERT INTO utilisateur (nom, email, mot_de_passe, role) VALUES(?,?,?,?)');
     $u->execute(['Admin StadiumCompany', 'admin@stadiumcompany.fr', password_hash('admin123', PASSWORD_DEFAULT), 'admin']);
